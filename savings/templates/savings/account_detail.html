@@ -145,6 +145,12 @@
           </div>
           <small class="acct-move-error" id="savingsMoveAmountError" hidden>Enter a valid amount greater than zero.</small>
         </div>
+        <div class="acct-move-form__field acct-move-form__field--date">
+          <label for="{{ movement_form.transaction_date.id_for_label }}">Date</label>
+          {{ movement_form.transaction_date }}
+          <small class="acct-move-hint">Defaults to today. Pick an earlier date to backdate.</small>
+          <small class="acct-move-error" id="savingsMoveDateError" hidden></small>
+        </div>
         <div class="acct-move-form__field acct-move-form__field--grow">
           <label for="{{ movement_form.notes.id_for_label }}">Notes <span class="acct-optional">(optional)</span></label>
           {{ movement_form.notes }}
@@ -195,6 +201,10 @@
             <div>
               <dt>Amount</dt>
               <dd id="confirmMoveAmountLabel">—</dd>
+            </div>
+            <div>
+              <dt>Date</dt>
+              <dd id="confirmMoveDateLabel">—</dd>
             </div>
             <div>
               <dt>Current balance</dt>
@@ -535,7 +545,7 @@
   }
   .acct-move-form__row {
     display: grid;
-    grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+    grid-template-columns: minmax(260px, 340px) minmax(190px, 230px) minmax(0, 1fr);
     gap: 1rem 1.35rem;
     align-items: start;
     margin-bottom: 1.15rem;
@@ -543,7 +553,9 @@
   .acct-move-form__field label {
     display: block; font-weight: 600; font-size: .9rem; color: #334155; margin-bottom: .4rem;
   }
-  .acct-move-form__field--grow input { min-height: 52px; }
+  .acct-move-form__field--grow input,
+  .acct-move-form__field--date input { min-height: 52px; }
+  .acct-move-form__field--date input { color-scheme: light; cursor: pointer; }
   .acct-optional { font-weight: 500; color: #94a3b8; }
   .acct-move-hint { display: block; margin-top: .4rem; color: #94a3b8; font-size: .78rem; }
   .acct-money { position: relative; display: flex; align-items: center; }
@@ -629,12 +641,14 @@
     .acct-policy-card__list { grid-template-columns: 1fr; }
     .acct-policy-card__list > div { border-bottom: 1px solid #f1f5f9; }
     .acct-policy-card__list > div:last-child { border-bottom: none; padding-bottom: 0; }
+    .acct-move-form__row { grid-template-columns: minmax(240px, 1fr) minmax(190px, 260px); }
+    .acct-move-form__field--grow { grid-column: 1 / -1; }
   }
 
   @media (max-width: 900px) {
     .acct-detail__stats { grid-template-columns: 1fr; }
     .acct-balance-card { min-height: auto; }
-    .acct-move-form__row { grid-template-columns: minmax(220px, 1fr) minmax(0, 1.2fr); }
+    .acct-move-form__row { grid-template-columns: minmax(220px, 1fr) minmax(190px, 1fr); }
   }
 
   @media (max-width: 700px) {
@@ -711,7 +725,8 @@
   .acct-confirm-summary dt { margin: 0; color: #64748b; font-weight: 500; }
   .acct-confirm-summary dd { margin: 0; font-weight: 700; color: #0f172a; text-align: right; }
   .acct-move-error { display: block; color: #b91c1c; font-size: .78rem; margin-top: .35rem; }
-  .acct-money input.is-invalid { border-color: #dc2626; box-shadow: 0 0 0 3px rgba(220, 38, 38, .12); }
+  .acct-money input.is-invalid,
+  .acct-move-form__field--date input.is-invalid { border-color: #dc2626; box-shadow: 0 0 0 3px rgba(220, 38, 38, .12); }
   #confirmSavingsMoveBtn.btn-loan--danger { background: #b91c1c; }
   #confirmSavingsMoveBtn.btn-loan--danger:hover { background: #991b1b; color: #fff; }
 </style>
@@ -765,6 +780,9 @@
   if (moveForm) {
     var amountInput = moveForm.querySelector('[name="amount"]');
     var notesInput = moveForm.querySelector('[name="notes"]');
+    var dateInput = moveForm.querySelector('[name="transaction_date"]');
+    var dateError = document.getElementById('savingsMoveDateError');
+    var dateLabel = document.getElementById('confirmMoveDateLabel');
     var actionInput = document.getElementById('savingsMoveAction');
     var amountError = document.getElementById('savingsMoveAmountError');
     var header = document.getElementById('confirmSavingsMoveHeader');
@@ -806,6 +824,43 @@
       if (amountError) amountError.hidden = true;
       if (amountInput) amountInput.classList.remove('is-invalid');
       return amount;
+    }
+
+    function formatDate(value) {
+      var parts = String(value || '').split('-');
+      if (parts.length !== 3) return '—';
+      var d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      if (isNaN(d.getTime())) return '—';
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    }
+
+    function clearDateError() {
+      if (dateError) dateError.hidden = true;
+      if (dateInput) dateInput.classList.remove('is-invalid');
+    }
+
+    function validateDate() {
+      if (!dateInput) return true;
+      var value = dateInput.value;
+      var message = '';
+      if (!value) {
+        message = 'Pick a transaction date.';
+      } else if (dateInput.max && value > dateInput.max) {
+        message = 'Transaction date cannot be in the future.';
+      } else if (dateInput.min && value < dateInput.min) {
+        message = 'Transaction date cannot be before ' + formatDate(dateInput.min) + '.';
+      }
+      if (message) {
+        if (dateError) {
+          dateError.textContent = message;
+          dateError.hidden = false;
+        }
+        dateInput.classList.add('is-invalid');
+        dateInput.focus();
+        return false;
+      }
+      clearDateError();
+      return true;
     }
 
     function updatePreview() {
@@ -875,6 +930,8 @@
     function openMoveConfirm(action) {
       var amount = validateAmount();
       if (!isFinite(amount)) return;
+      if (!validateDate()) return;
+      var chosenDate = dateInput ? formatDate(dateInput.value) : 'Today';
 
       pendingAction = action;
       var isWithdraw = action === 'withdraw';
@@ -885,7 +942,7 @@
         var msg =
           (isWithdraw ? 'Withdraw ' : 'Deposit ') +
           formatPeso(amount) +
-          ' for this savings account?\n\nBalance after: ' +
+          ' for this savings account on ' + chosenDate + '?\n\nBalance after: ' +
           formatPeso(after);
         if (window.confirm(msg)) submitMove(action);
         return;
@@ -901,6 +958,7 @@
           : '<i class="bi bi-plus-circle me-2"></i>Confirm deposit';
       }
       if (actionLabel) actionLabel.textContent = isWithdraw ? 'Withdraw' : 'Deposit';
+      if (dateLabel) dateLabel.textContent = chosenDate;
       if (amountLabel) {
         amountLabel.textContent = (isWithdraw ? '−' : '+') + formatPeso(amount);
         amountLabel.style.color = isWithdraw ? '#b91c1c' : '#166534';
@@ -961,6 +1019,16 @@
         if (amountError) amountError.hidden = true;
         amountInput.classList.remove('is-invalid');
         updatePreview();
+      });
+    }
+
+    if (dateInput) {
+      dateInput.addEventListener('input', clearDateError);
+      dateInput.addEventListener('change', clearDateError);
+      dateInput.addEventListener('click', function () {
+        if (typeof dateInput.showPicker === 'function') {
+          try { dateInput.showPicker(); } catch (err) { /* picker unavailable */ }
+        }
       });
     }
 

@@ -8735,21 +8735,51 @@ def _receipt_print_context():
     printer_settings = PrinterSettings.get()
     paper_size = (printer_settings.paper_size or "").strip()
 
-    # Keep values explicit so templates can reuse a consistent print layout.
-    # @page margin 0 — content uses full roll width; inner padding is on receipt sections.
-    layout_map = {
-        "57mm": {"page_size": "57mm auto", "page_margin": "0", "paper_width": "57mm"},
-        "58mm": {"page_size": "58mm auto", "page_margin": "3.5mm", "paper_width": "51mm"},
-        "80mm": {"page_size": "80mm auto", "page_margin": "3.5mm", "paper_width": "73mm"},
-        "A4": {"page_size": "A4", "page_margin": "10mm", "paper_width": "180mm"},
+    # Thermal printers only print on part of the roll (about 48mm on a 58mm
+    # roll and 72mm on an 80mm roll). Use the printer driver's own page size
+    # and fit the receipt inside that printable width.
+    narrow_roll = {
+        "page_size": "auto",
+        "page_margin": "0",
+        "paper_width": "48mm",
+        "padding": "1.5mm",
+        "center_min": "50mm",
+        "center_max": "62mm",
+        "thermal": True,
     }
-    layout = layout_map.get(paper_size, layout_map["57mm"])
+    layout_map = {
+        "57mm": narrow_roll,
+        "58mm": narrow_roll,
+        "80mm": {
+            "page_size": "auto",
+            "page_margin": "0",
+            "paper_width": "72mm",
+            "padding": "2mm",
+            "center_min": "74mm",
+            "center_max": "84mm",
+            "thermal": True,
+        },
+        "A4": {
+            "page_size": "A4",
+            "page_margin": "10mm",
+            "paper_width": "180mm",
+            "padding": "3.5mm",
+            "center_min": "",
+            "center_max": "",
+            "thermal": False,
+        },
+    }
+    layout = layout_map.get(paper_size, narrow_roll)
 
     return {
         "printer_settings": printer_settings,
         "receipt_page_size": layout["page_size"],
         "receipt_page_margin": layout["page_margin"],
         "receipt_paper_width": layout["paper_width"],
+        "receipt_padding": layout["padding"],
+        "receipt_center_min": layout["center_min"],
+        "receipt_center_max": layout["center_max"],
+        "receipt_is_thermal": layout["thermal"],
     }
 
 

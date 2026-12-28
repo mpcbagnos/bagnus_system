@@ -2236,11 +2236,11 @@
             font-family: Arial, Helvetica, sans-serif; 
             font-size: 8pt; 
             line-height: 1.25; 
-            width: 57mm; 
-            max-width: 57mm; 
+            width: 100%; 
+            max-width: 48mm; 
             margin: 0 auto; 
             color: #000 !important;
-            padding: 3.5mm;
+            padding: 2mm 1.5mm;
             box-sizing: border-box;
         }
         .receipt-paper * { color: #000 !important; }
@@ -2270,7 +2270,7 @@
         .receipt-paper .rp-line span:first-child { 
             flex: 1;
             text-align: left;
-            padding-right: 3.5mm;
+            padding-right: 1.5mm; min-width: 0;
             word-wrap: break-word;
             color: #000 !important;
         }
@@ -2366,13 +2366,16 @@
         }
 
         /* Print tuning for thermal paper */
-        @page { size: 57mm auto; margin: 0; }
+        @page { size: auto; margin: 0; }
         @media print {
             body.print-receipt-only #receiptModal .modal-header { display: none !important; }
             body.print-receipt-only #receiptModal .modal-body { padding: 0 !important; }
             body.print-receipt-only #receiptModal .modal-body > .text-center { display: none !important; }
-            body.print-receipt-only #receiptPaper { width: 57mm !important; max-width: 57mm !important; margin: 0 auto !important; padding: 3.5mm !important; box-sizing: border-box !important; }
+            body.print-receipt-only #receiptPaper { width: 100% !important; max-width: 48mm !important; margin: 0 !important; padding: 2mm 1.5mm !important; box-sizing: border-box !important; }
             body.print-receipt-only #receiptPaper .rp-subline { color: #000 !important; }
+        }
+        @media print and (min-width: 50mm) and (max-width: 62mm) {
+            body.print-receipt-only #receiptPaper { margin: 0 auto !important; }
         }
 
         .kiosk-attribution {
@@ -5483,12 +5486,12 @@
                     const css = `
                         <style>
                             @page { 
-                                size: 57mm auto; 
+                                size: auto; 
                                 margin: 0; 
                             }
                             @media print {
                                 @page { 
-                                    size: 57mm auto; 
+                                    size: auto; 
                                     margin: 0; 
                                 }
                             }
@@ -5498,9 +5501,9 @@
                                 box-sizing: border-box;
                             }
                             html, body { 
-                                width: 57mm; 
+                                width: 100%; 
                                 padding: 0; 
-                                margin: 0 auto;
+                                margin: 0;
                                 font-family: Arial, Helvetica, sans-serif;
                                 background: white;
                             }
@@ -5508,10 +5511,10 @@
                                 font-family: Arial, Helvetica, sans-serif; 
                                 font-size: 8pt; 
                                 line-height: 1.25; 
-                                width: 57mm; 
-                                max-width: 57mm; 
-                                margin: 0 auto; 
-                                padding: 3.5mm;
+                                width: 100%; 
+                                max-width: 48mm; 
+                                margin: 0; 
+                                padding: 2mm 1.5mm;
                                 box-sizing: border-box;
                                 color: #000 !important;
                             }
@@ -5547,7 +5550,7 @@
                             .receipt-paper .rp-line span:first-child { 
                                 flex: 1;
                                 text-align: left;
-                                padding-right: 3.5mm;
+                                padding-right: 1.5mm; min-width: 0;
                                 word-wrap: break-word;
                                 color: #000 !important;
                             }
@@ -5622,6 +5625,7 @@
                                 padding-top: 3mm;
                                 color: #000 !important;
                             }
+                            @media print and (min-width: 50mm) and (max-width: 62mm) { .receipt-paper { margin: 0 auto; } }
                         </style>
                     `;
                     window.__lastReceiptHtml = `<!doctype html><html><head><meta charset="utf-8"><title>Receipt</title>${css}</head><body>${paperHtml}</body></html>`;
@@ -5689,12 +5693,12 @@
                 const css = `
                     <style>
                         @page { 
-                            size: 57mm auto; 
+                            size: auto; 
                             margin: 0; 
                         }
                         @media print {
                             @page { 
-                                size: 57mm auto; 
+                                size: auto; 
                                 margin: 0; 
                             }
                         }
@@ -5704,9 +5708,9 @@
                             box-sizing: border-box;
                         }
                         html, body { 
-                            width: 57mm; 
+                            width: 100%; 
                             padding: 0; 
-                            margin: 0 auto;
+                            margin: 0;
                             font-family: Arial, Helvetica, sans-serif;
                             background: white;
                         }
@@ -5714,10 +5718,10 @@
                             font-family: Arial, Helvetica, sans-serif; 
                             font-size: 8pt; 
                             line-height: 1.25; 
-                            width: 57mm; 
-                            max-width: 57mm;
-                            margin: 0 auto; 
-                            padding: 3.5mm;
+                            width: 100%; 
+                            max-width: 48mm;
+                            margin: 0; 
+                            padding: 2mm 1.5mm;
                             box-sizing: border-box;
                             color: #000 !important;
                         }
@@ -5753,7 +5757,7 @@
                         .receipt-paper .rp-line span:first-child { 
                             flex: 1;
                             text-align: left;
-                            padding-right: 3.5mm;
+                            padding-right: 1.5mm; min-width: 0;
                             word-wrap: break-word;
                             color: #000 !important;
                         }
@@ -5828,6 +5832,7 @@
                             padding-top: 3mm;
                             color: #000 !important;
                         }
+                        @media print and (min-width: 50mm) and (max-width: 62mm) { .receipt-paper { margin: 0 auto; } }
                     </style>
                 `;
                 receiptHtml = `<!doctype html><html><head><meta charset="utf-8"><title>Receipt</title>${css}</head><body>${paper.outerHTML}</body></html>`;

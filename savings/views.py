@@ -278,7 +278,7 @@ class SavingsAccountDetailView(SavingsStaffMixin, DetailView):
                     self.request,
                     f"Automatic interest: {len(posted)} credits totaling ₱{total:,.2f}.",
                 )
-        ctx["movement_form"] = forms.SavingsMovementForm()
+        ctx["movement_form"] = forms.SavingsMovementForm(account=self.object)
         ctx["close_form"] = forms.CloseSavingsAccountForm()
         ctx["ledger"] = self.object.transactions.select_related("performed_by")[:50]
         ctx["can_close"] = (
@@ -402,11 +402,13 @@ class SavingsAccountMoveView(SavingsStaffMixin, View):
             models.MemberSavingsAccount.objects.select_related("product", "member"),
             pk=pk,
         )
-        form = forms.SavingsMovementForm(request.POST)
+        form = forms.SavingsMovementForm(request.POST, account=account)
         action = (request.POST.get("action") or "deposit").strip().lower()
         if not form.is_valid():
-            messages.error(request, "Enter a valid amount.")
+            date_errors = form.errors.get("transaction_date")
+            messages.error(request, date_errors[0] if date_errors else "Enter a valid amount.")
             return redirect("savings:account-detail", pk=account.pk)
+        transaction_date = form.cleaned_data.get("transaction_date")
         try:
             if action == "withdraw":
                 txn = services.withdraw(
@@ -414,6 +416,7 @@ class SavingsAccountMoveView(SavingsStaffMixin, View):
                     amount=form.cleaned_data["amount"],
                     performed_by=request.user,
                     notes=form.cleaned_data.get("notes") or "",
+                    transaction_date=transaction_date,
                 )
                 messages.success(request, "Withdrawal posted. Member receipt is ready to print.")
             else:
@@ -422,6 +425,7 @@ class SavingsAccountMoveView(SavingsStaffMixin, View):
                     amount=form.cleaned_data["amount"],
                     performed_by=request.user,
                     notes=form.cleaned_data.get("notes") or "",
+                    transaction_date=transaction_date,
                 )
                 messages.success(request, "Deposit posted. Member receipt is ready to print.")
         except ValidationError as exc:

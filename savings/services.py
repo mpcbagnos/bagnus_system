@@ -1,6 +1,6 @@
 """Open accounts and post savings ledger movements."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
@@ -144,7 +144,7 @@ def open_account(*, member, product, opening_amount, performed_by=None, notes=""
 
 
 @transaction.atomic
-def deposit(*, account, amount, performed_by=None, notes=""):
+def deposit(*, account, amount, performed_by=None, notes="", transaction_date=None):
     account = models.MemberSavingsAccount.objects.select_for_update().select_related(
         "product"
     ).get(pk=account.pk)
@@ -156,17 +156,18 @@ def deposit(*, account, amount, performed_by=None, notes=""):
     if min_add > ZERO and money < min_add:
         raise ValidationError(f"Additional deposits must be at least ₱{min_add}.")
     _ensure_within_max_balance(account, money)
-    return _post(
+    return _post_movement(
         account,
         models.SavingsTransaction.TxnType.DEPOSIT,
         money,
         performed_by=performed_by,
         notes=notes,
+        transaction_date=transaction_date,
     )
 
 
 @transaction.atomic
-def withdraw(*, account, amount, performed_by=None, notes=""):
+def withdraw(*, account, amount, performed_by=None, notes="", transaction_date=None):
     account = models.MemberSavingsAccount.objects.select_for_update().get(pk=account.pk)
     _ensure_active(account)
     product = account.product
@@ -181,14 +182,122 @@ def withdraw(*, account, amount, performed_by=None, notes=""):
         raise ValidationError(
             f"Balance after withdrawal must stay at least ₱{min_bal}."
         )
-    return _post(
+    return _post_movement(
         account,
         models.SavingsTransaction.TxnType.WITHDRAWAL,
         money,
         performed_by=performed_by,
         notes=notes,
         credit=False,
+        transaction_date=transaction_date,
     )
+
+
+def _resolve_movement_at(account, transaction_date):
+    """Aware datetime for a backdated movement, or None to post it now.
+
+    A past date keeps today's local time-of-day and is placed after any
+    movements already recorded on that same day.
+    """
+    if transaction_date is None:
+        return None
+    today = timezone.localdate()
+    if transaction_date > today:
+        raise ValidationError("Transaction date cannot be in the future.")
+    opened_on = account.opening_date
+    if opened_on and transaction_date < opened_on:
+        raise ValidationError(
+            f"Transaction date cannot be before the account opening date "
+            f"({opened_on:%b %d, %Y})."
+        )
+    if transaction_date == today:
+        return None
+
+    tz = timezone.get_current_timezone()
+    local_now = timezone.localtime(timezone.now())
+    posted_at = timezone.make_aware(
+        datetime.combine(transaction_date, local_now.time().replace(microsecond=0)), tz
+    )
+    day_start = timezone.make_aware(datetime.combine(transaction_date, time.min), tz)
+    day_end = timezone.make_aware(
+        datetime.combine(transaction_date + timedelta(days=1), time.min), tz
+    )
+    floor = (
+        models.SavingsTransaction.objects.filter(
+            account_id=account.pk,
+            created_at__gte=day_start,
+            created_at__lt=day_end,
+        )
+        .order_by("-created_at", "-id")
+        .values_list("created_at", flat=True)
+        .first()
+    )
+    if account.opened_at and (floor is None or account.opened_at > floor):
+        floor = account.opened_at
+    if floor is not None and posted_at <= floor:
+        bumped = floor + timedelta(seconds=1)
+        posted_at = bumped if bumped < day_end else floor
+    return posted_at
+
+
+def _post_movement(
+    account, txn_type, amount, *, performed_by=None, notes="", credit=True, transaction_date=None
+):
+    """Post a deposit or withdrawal on the chosen date.
+
+    When the date falls before later ledger rows, those rows' running balances
+    are shifted so the ledger stays consistent with the account balance.
+    """
+    posted_at = _resolve_movement_at(account, transaction_date)
+    txn = _post(
+        account,
+        txn_type,
+        amount,
+        performed_by=performed_by,
+        notes=notes,
+        credit=credit,
+        posted_at=posted_at,
+    )
+    if posted_at is None:
+        return txn
+
+    ledger = models.SavingsTransaction.objects.filter(account_id=account.pk).exclude(pk=txn.pk)
+    later = list(ledger.filter(created_at__gt=posted_at).order_by("created_at", "id"))
+    if not later:
+        return txn
+
+    delta = _money(txn.balance_after) - _money(txn.balance_before)
+    previous = ledger.filter(created_at__lte=posted_at).order_by("-created_at", "-id").first()
+    before = _money(previous.balance_after if previous else later[0].balance_before)
+    after = before + delta
+
+    product = account.product
+    if credit:
+        max_bal = _money(getattr(product, "max_balance", ZERO) or ZERO)
+        peak = max([after] + [_money(row.balance_after) + delta for row in later])
+        if max_bal > ZERO and peak > max_bal:
+            raise ValidationError(
+                f"This backdated deposit would push the balance above ₱{max_bal:,.2f} "
+                "on a later transaction."
+            )
+    else:
+        min_bal = _money(product.min_maintaining_balance)
+        low = min([after] + [_money(row.balance_after) + delta for row in later])
+        if low < min_bal:
+            raise ValidationError(
+                "Insufficient balance on the selected date. This backdated withdrawal "
+                f"would drop the balance below ₱{min_bal:,.2f}."
+            )
+
+    txn.balance_before = before
+    txn.balance_after = after
+    for row in later:
+        row.balance_before = _money(row.balance_before) + delta
+        row.balance_after = _money(row.balance_after) + delta
+    models.SavingsTransaction.objects.bulk_update(
+        [txn, *later], ["balance_before", "balance_after"]
+    )
+    return txn
 
 
 @transaction.atomic

@@ -1,7 +1,126 @@
-        /* ── Center item-line amounts (totals stay label-left / amount-right) ── */
-        .receipt-card .items-table thead th:nth-child(2),
-        .receipt-card .items-table tbody td:nth-child(2),
-        .receipt-card .items-table thead th:nth-child(3),
-        .receipt-card .items-table tbody td:nth-child(3) {
-            text-align: center !important;
+        /* ── Shared receipt alignment ── */
+        .receipt-card .rc-header,
+        .receipt-card .rc-body,
+        .receipt-card .rc-footer,
+        .receipt-card .copy-badge,
+        .receipt-card .receipt-type-strip {
+            padding-left: {{ receipt_padding|default:"1.5mm" }};
+            padding-right: {{ receipt_padding|default:"1.5mm" }};
+        }
+        .receipt-card .rc-store-name,
+        .receipt-card .rc-store-description,
+        .receipt-card .rc-store-meta,
+        .receipt-card .thank-you,
+        .receipt-card .footer-tagline,
+        .receipt-card .txn-mono,
+        .receipt-card .reason-block {
+            overflow-wrap: anywhere;
+        }
+        .receipt-card .rc-store-description { padding-left: 0; padding-right: 0; }
+        .receipt-card .receipt-type-strip { gap: 4px; }
+        .receipt-card .receipt-type-label { min-width: 0; letter-spacing: 0.3px; }
+        .receipt-card .receipt-type-badge {
+            flex: 0 0 auto;
+            padding: 1px 5px;
+            letter-spacing: 0.2px;
+            white-space: nowrap;
+        }
+
+        .receipt-card .info-grid {
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            column-gap: 6px;
+        }
+        .receipt-card .info-block { min-width: 0; }
+        .receipt-card .info-label,
+        .receipt-card .info-value {
+            word-break: normal;
+            overflow-wrap: anywhere;
+        }
+        .receipt-card .info-label { letter-spacing: 0.3px; }
+
+        .receipt-card .items-table {
+            width: 100%;
+            table-layout: auto;
+        }
+        .receipt-card .items-table tr > th,
+        .receipt-card .items-table tr > td {
+            padding-left: 0;
+            padding-right: 0;
+            letter-spacing: 0;
+        }
+        .receipt-card .items-table tr > th:nth-child(1),
+        .receipt-card .items-table tr > td:nth-child(1) {
+            width: 100%;
+            padding-right: 4px;
+            text-align: left;
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+        .receipt-card .items-table tr > th:nth-child(2),
+        .receipt-card .items-table tr > td:nth-child(2) {
+            width: 1%;
+            padding-left: 2px;
+            padding-right: 6px;
+            text-align: center;
+            white-space: nowrap;
+        }
+        .receipt-card .items-table tr > th:nth-child(3),
+        .receipt-card .items-table tr > td:nth-child(3) {
+            width: 1%;
+            text-align: right;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .receipt-card .totals-block {
+            padding-left: 0;
+            padding-right: 0;
+            border-radius: 0;
+        }
+        .receipt-card .totals-row {
+            gap: 6px;
+            align-items: baseline;
+        }
+        .receipt-card .totals-row > :first-child {
+            flex: 1 1 auto;
+            min-width: 0;
+            text-align: left;
+            overflow-wrap: anywhere;
+        }
+        .receipt-card .totals-row > :last-child:not(:first-child) {
+            flex: 0 0 auto;
+            margin-left: auto;
+            text-align: right;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .receipt-card .barcode-wrap {
+            max-width: 100%;
+            padding: 4px 2px 2px;
+            border: none;
+        }
+        .receipt-card .barcode-wrap svg {
+            display: block;
+            max-width: 100%;
+            height: auto;
+            margin: 0 auto;
+        }
+        .receipt-card .txn-mono { letter-spacing: 0.2px; }
+
+        .receipt-wrap {
+            padding-left: {{ receipt_padding|default:"1.5mm" }};
+            padding-right: {{ receipt_padding|default:"1.5mm" }};
+            overflow-wrap: anywhere;
+        }
+        .receipt-wrap .line-item { gap: 6px; align-items: baseline; }
+        .receipt-wrap .line-item > span:first-child {
+            flex: 1 1 auto;
+            min-width: 0;
+            text-align: left;
+        }
+        .receipt-wrap .line-item > span:last-child:not(:first-child) {
+            flex: 0 0 auto;
+            text-align: right;
+            white-space: nowrap;
         }

@@ -239,10 +239,43 @@ class SavingsMovementForm(forms.Form):
         label="Amount",
         widget=money_input(min="0.01", placeholder="0.00"),
     )
+    transaction_date = forms.DateField(
+        required=False,
+        label="Date",
+        input_formats=["%Y-%m-%d"],
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+    )
     notes = forms.CharField(
         required=False,
         widget=forms.TextInput(attrs={"placeholder": "Optional note"}),
     )
+
+    def __init__(self, *args, account=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.account = account
+        today = timezone.localdate()
+        field = self.fields["transaction_date"]
+        if not self.is_bound:
+            field.initial = today
+        field.widget.attrs["max"] = today.isoformat()
+        opened_on = getattr(account, "opening_date", None)
+        if opened_on:
+            field.widget.attrs["min"] = min(opened_on, today).isoformat()
+
+    def clean_transaction_date(self):
+        value = self.cleaned_data.get("transaction_date")
+        today = timezone.localdate()
+        if value is None:
+            return today
+        if value > today:
+            raise forms.ValidationError("Transaction date cannot be in the future.")
+        opened_on = getattr(self.account, "opening_date", None)
+        if opened_on and value < opened_on:
+            raise forms.ValidationError(
+                f"Transaction date cannot be before the account opening date "
+                f"({opened_on:%b %d, %Y})."
+            )
+        return value
 
 
 class CloseSavingsAccountForm(forms.Form):
