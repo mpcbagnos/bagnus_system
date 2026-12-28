@@ -1,0 +1,30 @@
+# Core framework
+Django>=5.1,<6
+django-environ>=0.11
+# IANA time zone data. Required on Windows when USE_TZ is enabled.
+tzdata>=2024.1
+
+# Django extensions (installed in INSTALLED_APPS / imported by the apps)
+djangorestframework>=3.16.1
+django-fsm-2>=4.0
+django-formtools>=2.5
+django-htmx>=1.17
+
+# Database
+# PostgreSQL driver used when DATABASE_URL points at Postgres.
+# Local dev falls back to SQLite and does not need this package.
+psycopg2-binary>=2.9.11
+
+# Background tasks
+# loans/tasks.py imports Celery. The broker URL is Redis
+# (CELERY_BROKER_URL); eager mode in dev still needs the Celery package.
+celery>=5.4.0
+redis>=5.0.0
+
+# PDFs
+# loans/services.py generates clearance certificates with ReportLab.
+reportlab>=4.2.0
+
+# Tests
+pytest>=8.0
+pytest-django>=4.8

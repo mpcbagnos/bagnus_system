@@ -1,0 +1,58 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Django
+db.sqlite3
+backups/sqlite_weekly/
+backups/mysql_weekly/
+*.log
+staticfiles/
+media/
+
+# Environment
+.env
+.venv
+google_drive_service_account.json
+google_drive_oauth_client.json
+google_drive_token.json
+client_secret*.json
+*-service-account*.json
+# env
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+.pythonlibs/
+
+# Self-host (Windows Tailscale Funnel)
+selfhost/.env
+selfhost/logs/
+selfhost/backups/
+selfhost/data.json
+
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Data backups (contain customer data)
+coop_kiosk_full_backup_*.zip
+
+# Personal notes (contain logins)
+/env
