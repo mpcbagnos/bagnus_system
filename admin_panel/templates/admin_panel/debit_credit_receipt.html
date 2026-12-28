@@ -1176,6 +1176,7 @@
     </div><!-- /page-wrapper -->
 
     {% include "partials/jsbarcode_scripts.html" %}
+    {% include "partials/receipt_print_client.html" %}
     <script>
         // ── Navigation helper ───────────────────────
         // If this page is open as a popup (window.opener exists),
@@ -1220,27 +1221,17 @@
         const HAS_MEMBER = {{ transaction.member|yesno:'true,false' }};
 
         async function printViaConfiguredPrinter() {
-            const payload = {
-                text: `{{ raw_print_text|default:''|escapejs }}`,
-                html: document.documentElement.outerHTML,
-                strict_html: true
-            };
-            const resp = await fetch('/api/print-receipt-local/', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-            if (!resp.ok) {
-                throw new Error('Print API request failed');
-            }
-            const data = await resp.json();
-            if (!data || !data.success) {
-                throw new Error((data && data.error) || 'Local printing failed');
-            }
-            return data;
+            return window.sendReceiptToPrinter(`{{ raw_print_text|default:''|escapejs }}`);
         }
 
+        let printInProgress = false;
         async function doPrint() {
+            if (printInProgress) return;
+            printInProgress = true;
+            try { await sendPrint(); } finally { printInProgress = false; }
+        }
+
+        async function sendPrint() {
             closePrintModal();
             try {
                 await printViaConfiguredPrinter();

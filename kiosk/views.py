@@ -1441,6 +1441,81 @@ def process_payment(request):
         return JsonResponse({'success': False, 'error': f'Transaction failed: {str(e)}'})
 
 
+def _is_local_print_request(request):
+    """True when the receipt is being printed from a browser on this same PC."""
+    from urllib.parse import urlparse
+
+    meta = request.META
+    if meta.get('HTTP_X_FORWARDED_FOR') or meta.get('HTTP_X_FORWARDED_HOST') or meta.get('HTTP_FORWARDED'):
+        return False
+    remote = meta.get('REMOTE_ADDR', '')
+    host = urlparse(f"//{request.get_host()}").hostname or ''
+    if remote not in ('127.0.0.1', '::1') and not (remote and remote == host):
+        return False
+    origin = meta.get('HTTP_ORIGIN')
+    if origin and urlparse(origin).netloc.lower() != request.get_host().lower():
+        return False
+    return True
+
+
+def _receipt_asset_loader(path):
+    """Serve this site's static and media files to the receipt renderer."""
+    import mimetypes
+    from pathlib import Path
+    from urllib.parse import unquote
+    from django.conf import settings
+    from django.contrib.staticfiles import finders
+
+    path = unquote(path)
+    target = None
+    static_url = settings.STATIC_URL or '/static/'
+    media_url = settings.MEDIA_URL or '/media/'
+    if path.startswith(static_url):
+        rel = path[len(static_url):]
+        try:
+            found = finders.find(rel) if rel else None
+        except Exception:
+            return None
+        if found:
+            target = Path(found)
+        elif settings.STATIC_ROOT:
+            root = Path(settings.STATIC_ROOT).resolve()
+            candidate = (root / rel).resolve()
+            if root in candidate.parents:
+                target = candidate
+    elif path.startswith(media_url) and settings.MEDIA_ROOT:
+        root = Path(settings.MEDIA_ROOT).resolve()
+        candidate = (root / path[len(media_url):]).resolve()
+        if root in candidate.parents:
+            target = candidate
+    if not target or not target.is_file():
+        return None
+    content_type = mimetypes.guess_type(target.name)[0] or 'application/octet-stream'
+    return content_type, target.read_bytes()
+
+
+def _can_print_receipts(request):
+    return request.user.is_authenticated or bool(request.session.get('member_id'))
+
+
+@require_http_methods(["GET"])
+def receipt_agent_installer(request):
+    """Download the one-time receipt printer setup for the current Windows PC."""
+    from django.http import HttpResponse, HttpResponseForbidden
+    from helper.receipt_agent import build_installer
+
+    if not _can_print_receipts(request):
+        return HttpResponseForbidden('Please log in to set up receipt printing.')
+    origin = f"{request.scheme}://{request.get_host()}"
+    try:
+        installer = build_installer(origin)
+    except ValueError as exc:
+        return HttpResponse(str(exc), status=400)
+    response = HttpResponse(installer, content_type='application/octet-stream')
+    response['Content-Disposition'] = 'attachment; filename="setup-receipt-printer.cmd"'
+    return response
+
+
 @csrf_exempt
 @require_http_methods(["POST"])
 def print_receipt_local(request):
@@ -1524,7 +1599,44 @@ def print_receipt_local(request):
                 out += "\r\n\r\n"
             return out
         
+        if data.get('mode') == 'render':
+            import base64
+            from admin_panel.models import PrinterSettings
+            from helper.thermal_printer import build_receipt_job
+
+            if not _can_print_receipts(request):
+                return JsonResponse({'success': False, 'error': 'Please log in to print receipts.'}, status=403)
+            settings_obj = PrinterSettings.get()
+            origin = f"{request.scheme}://{request.get_host()}"
+            job = build_receipt_job(
+                html, origin, (settings_obj.paper_size or '57mm').strip(), _receipt_asset_loader,
+            )
+            return JsonResponse({
+                'success': True,
+                'job': base64.b64encode(job).decode(),
+                'printer': (settings_obj.printer_name or '').strip(),
+            })
+
         html_print_error = None
+        if html and _is_local_print_request(request):
+            from admin_panel.models import PrinterSettings
+            from helper.thermal_printer import PAPER_DOTS, print_receipt_html
+
+            paper_size = _get_configured_paper_size()
+            if paper_size in PAPER_DOTS:
+                try:
+                    configured = (PrinterSettings.get().printer_name or "").strip()
+                    origin = f"{request.scheme}://{request.get_host()}"
+                    printer = print_receipt_html(html, origin, paper_size, configured, _receipt_asset_loader)
+                    return JsonResponse({'success': True, 'message': f'Receipt sent to printer: {printer}'})
+                except Exception as e:
+                    html_print_error = str(e)
+                    if strict_html:
+                        return JsonResponse({'success': False, 'error': html_print_error})
+
+        if not _is_local_print_request(request):
+            return JsonResponse({'success': False, 'error': 'Use the receipt printer on this computer.'})
+
         # If HTML is provided, try to print it directly using the template formatting
         # This ensures the refund_receipt.html template is used with proper CSS styling
         if html:

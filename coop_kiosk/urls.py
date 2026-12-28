@@ -105,6 +105,7 @@ urlpatterns = [
     ),
     path('api/process-payment/', kiosk_views.process_payment, name='process_payment'),
     path('api/print-receipt-local/', kiosk_views.print_receipt_local, name='print_receipt_local'),
+    path('receipt-printer/setup/', kiosk_views.receipt_agent_installer, name='receipt_agent_installer'),
     path('api/kiosk/toggle-tax/', kiosk_views.api_kiosk_toggle_tax, name='api_kiosk_toggle_tax'),
     path('api/kiosk/tax-rate/', kiosk_views.api_kiosk_tax_rate, name='api_kiosk_tax_rate'),
     # RFID pre-login gate

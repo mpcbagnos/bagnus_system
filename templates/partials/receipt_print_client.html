@@ -1,0 +1,131 @@
+{% if receipt_is_thermal != False %}
+<style>
+    .receipt-pc-setup {
+        position: fixed; right: 16px; bottom: 16px; z-index: 90;
+        display: flex; align-items: center; gap: 8px;
+        padding: 8px 12px; border-radius: 10px;
+        background: #1e293b; color: #f8fafc;
+        font: 600 12px Arial, Helvetica, sans-serif;
+        box-shadow: 0 6px 20px rgba(0,0,0,.25);
+    }
+    .receipt-pc-setup button {
+        border: 0; border-radius: 7px; padding: 6px 10px; cursor: pointer;
+        background: #3b82f6; color: #fff; font: inherit;
+    }
+    .receipt-pc-setup button.secondary { background: #334155; }
+    .receipt-pc-setup[hidden] { display: none; }
+</style>
+<div class="receipt-pc-setup no-print" id="receiptPcSetup" hidden>
+    <span id="receiptPcSetupText">Receipt printer on this PC</span>
+    <button type="button" id="receiptPcSetupBtn">Set up</button>
+    <button type="button" class="secondary" id="receiptPcCheckBtn">Check</button>
+</div>
+{% endif %}
+<script>
+(function () {
+    const AGENT = 'http://127.0.0.1:17658';
+    const FLAG = 'receiptPrintAgentEnabled';
+    const THERMAL = {{ receipt_is_thermal|yesno:'true,false,true' }};
+    const PRINTER = '{{ printer_settings.printer_name|default:""|escapejs }}';
+    const isWindows = /Windows/i.test(navigator.userAgent);
+
+    function flag(value) {
+        try {
+            if (value === undefined) return localStorage.getItem(FLAG) === '1';
+            if (value) localStorage.setItem(FLAG, '1'); else localStorage.removeItem(FLAG);
+        } catch (e) { return false; }
+    }
+
+    async function agentStatus(timeoutMs) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs || 4000);
+        try {
+            const resp = await fetch(AGENT + '/status?printer=' + encodeURIComponent(PRINTER), {
+                signal: ctrl.signal, cache: 'no-store'
+            });
+            if (!resp.ok) return null;
+            const data = await resp.json();
+            return data && data.agent === 'receipt-print-agent' ? data : null;
+        } catch (e) {
+            return null;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    async function postJson(url, payload, extra) {
+        const resp = await fetch(url, Object.assign({
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        }, extra || {}));
+        const data = await resp.json().catch(() => null);
+        if (!resp.ok || !data || !(data.success || data.ok)) {
+            throw new Error((data && data.error) || 'Printing failed');
+        }
+        return data;
+    }
+
+    window.sendReceiptToPrinter = async function (text) {
+        if (!THERMAL) throw new Error('Browser printing is used for this paper size.');
+        const html = document.documentElement.outerHTML;
+
+        if (isWindows && flag()) {
+            const status = await agentStatus();
+            if (status && status.printer) {
+                const rendered = await postJson('/api/print-receipt-local/', { html: html, mode: 'render' });
+                return postJson(AGENT + '/print', { job: rendered.job, printer: rendered.printer });
+            }
+        }
+        const panel = document.getElementById('receiptPcSetup');
+        try {
+            const result = await postJson('/api/print-receipt-local/', { text: text || '', html: html, strict_html: true });
+            if (panel) panel.hidden = true;
+            return result;
+        } catch (err) {
+            if (panel && isWindows) panel.hidden = false;
+            throw err;
+        }
+    };
+
+    const box = document.getElementById('receiptPcSetup');
+    if (!box || !isWindows) return;
+    const label = document.getElementById('receiptPcSetupText');
+    const setupBtn = document.getElementById('receiptPcSetupBtn');
+    const checkBtn = document.getElementById('receiptPcCheckBtn');
+
+    async function refresh(userInitiated) {
+        const status = await agentStatus(userInitiated ? 15000 : 4000);
+        if (status) {
+            flag(true);
+            label.textContent = status.printer ? 'Printer: ' + status.printer : 'Receipt printer not connected';
+            setupBtn.hidden = true;
+            checkBtn.hidden = !!status.printer;
+        } else if (userInitiated) {
+            label.textContent = 'Run the downloaded setup, then press Check';
+            setupBtn.hidden = false;
+        }
+        return status;
+    }
+
+    setupBtn.addEventListener('click', function () {
+        flag(true);
+        window.location.href = '{% url "receipt_agent_installer" %}';
+        label.textContent = 'Run the downloaded setup, then press Check';
+        let tries = 0;
+        const poll = setInterval(async function () {
+            tries += 1;
+            if (await refresh(false) || tries > 40) clearInterval(poll);
+        }, 3000);
+    });
+    checkBtn.addEventListener('click', function () { refresh(true); });
+
+    const onServerPc = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+    if (flag()) {
+        box.hidden = false;
+        refresh(false);
+    } else if (!onServerPc) {
+        box.hidden = false;
+    }
+})();
+</script>

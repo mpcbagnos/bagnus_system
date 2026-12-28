@@ -831,6 +831,7 @@
     </div>
 
     {% include "partials/jsbarcode_scripts.html" %}
+    {% include "partials/receipt_print_client.html" %}
     <script>
         const AUTO_PRINT_ON_LOAD = {{ printer_settings.auto_print_on_load|yesno:'true,false' }};
 
@@ -848,7 +849,20 @@
             }
         });
 
-        function doPrint() {
+        let printInProgress = false;
+        async function doPrint() {
+            if (printInProgress) return;
+            printInProgress = true;
+            try { await sendPrint(); } finally { printInProgress = false; }
+        }
+
+        async function sendPrint() {
+            try {
+                await window.sendReceiptToPrinter('');
+                return;
+            } catch (err) {
+                console.warn('Local printing failed:', err);
+            }
             window.print();
         }
 
